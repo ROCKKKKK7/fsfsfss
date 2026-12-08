@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Медиа- и файловый шлюз</title>
+  <style>
+    body { font-family: sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; }
+    video, audio { display: block; width: 100%; margin-top: 12px; }
+    label { display: block; margin: 6px 0; }
+    button { margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Медиа- и файловый шлюз</h1>
+
+  <h2>Плеер</h2>
+  <select id="media-list"></select>
+  <div id="player"></div>
+
+  <h2>Архиватор</h2>
+  <form id="archive-form" method="GET" action="/api/archive">
+    <div id="file-list">Загрузка...</div>
+    <button type="submit">Скачать ZIP</button>
+  </form>
+
+  <script>
+    const mediaList = document.getElementById('media-list');
+    const player = document.getElementById('player');
+    const fileList = document.getElementById('file-list');
+
+    const formatSize = (bytes) => bytes < 1024 * 1024
+      ? (bytes / 1024).toFixed(1) + ' КБ'
+      : (bytes / 1024 / 1024).toFixed(1) + ' МБ';
+
+    async function getJson(url) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(url + ': ' + response.status);
+      return response.json();
+    }
+
+    function play(name) {
+      const element = document.createElement(/\.mp3$/i.test(name) ? 'audio' : 'video');
+      element.controls = true;
+      element.preload = 'metadata';
+      element.src = '/api/stream/' + encodeURIComponent(name);
+      player.replaceChildren(element);
+    }
+
+    async function loadMedia() {
+      const files = await getJson('/api/media');
+      if (!files.length) {
+        player.textContent = 'Положите .mp4, .webm или .mp3 в папку media/';
+        mediaList.hidden = true;
+        return;
+      }
+      for (const { name, size } of files) {
+        mediaList.add(new Option(`${name} (${formatSize(size)})`, name));
+      }
+      mediaList.addEventListener('change', () => play(mediaList.value));
+      play(files[0].name);
+    }
+
+    async function loadFiles() {
+      const files = await getJson('/api/files');
+      fileList.replaceChildren(...files.map(({ name, size }) => {
+        const label = document.createElement('label');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.name = 'files';
+        box.value = name;
+        label.append(box, ` ${name} — ${formatSize(size)}`);
+        return label;
+      }));
+    }
+
+    document.getElementById('archive-form').addEventListener('submit', (event) => {
+      if (!event.target.querySelector('input[name="files"]:checked')) {
+        event.preventDefault();
+        alert('Выберите хотя бы один файл');
+      }
+    });
+
+    loadMedia().catch((err) => { player.textContent = err.message; });
+    loadFiles().catch((err) => { fileList.textContent = err.message; });
+  </script>
+</body>
+</html>
